@@ -1,114 +1,213 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BillyFX | Deriv Trading Assistant</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #101827;
-      color: white;
-      text-align: center;
-    }
-    header {
-      padding: 24px 12px;
-      background: #17243a;
-      border-bottom: 2px solid #16c784;
-    }
-    h1 { color: #16c784; }
-    main {
-      max-width: 500px;
-      margin: 28px auto;
-      padding: 20px;
-    }
-    .panel {
-      background: #1c2b42;
-      padding: 22px;
-      border-radius: 12px;
-      margin: 18px 0;
-    }
-    button {
-      background: #16c784;
-      color: #07140e;
-      padding: 13px 20px;
-      border: 0;
-      border-radius: 8px;
-      font-weight: bold;
-      font-size: 16px;
-    }
-    .note { color: #c6d2e1; line-height: 1.6; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BillyFX | Demo Trading</title>
+
+<style>
+body {
+  margin:0;
+  background:#101827;
+  color:white;
+  font-family:Arial,sans-serif;
+}
+header {
+  background:#17243a;
+  padding:20px;
+  border-bottom:2px solid #16c784;
+}
+main {
+  max-width:600px;
+  margin:auto;
+  padding:20px;
+}
+.panel {
+  background:#1c2b42;
+  padding:22px;
+  border-radius:12px;
+  margin:18px 0;
+}
+input,button {
+  width:100%;
+  box-sizing:border-box;
+  padding:14px;
+  margin-top:12px;
+  border:0;
+  border-radius:8px;
+  font-size:16px;
+}
+button {
+  background:#16c784;
+  color:#07140e;
+  font-weight:bold;
+}
+.note {
+  color:#aabbd0;
+  line-height:1.6;
+}
+</style>
 </head>
+
 <body>
-  <header>
-    <h1>BillyFX</h1>
-    <p>Deriv Synthetic Indices Trading Assistant</p>
-  </header>
-  <main>
-    <div class="panel">
-      <h2>Welcome to BillyFX</h2>
-      <p class="note">Your trading dashboard starts here.</p>
-      <p id="status">Connection status: Not connected</p>
-      <button onclick="connectDemo()">Connect Demo Account</button>
-    </div>
-    <div class="panel">
-      <h3>Trading Safety</h3>
-      <p class="note">Demo testing first. Automatic trading is not enabled.</p>
-      <p>Market: Synthetic Indices</p>
-    </div>
-  </main>
-  <script>
-    function connectDemo() {
-      document.getElementById("status").textContent =
-        "Connection status: Deriv API setup required";
-      alert("Next step: configure a secure Deriv API connection.");
-    }
-  </script>
-</body>
-</html>
-<div id="billyfx-deriv">
-  <h3>BillyFX — Deriv Demo Connection</h3>
-  <label for="deriv-token">Deriv API token</label>
-  <input id="deriv-token" type="password"
-         placeholder="Paste demo token here" autocomplete="off" />
-  <button id="deriv-connect">Connect Demo</button>
-  <p id="deriv-status">Not connected</p>
+
+<header>
+<h1>BillyFX</h1>
+<p>Synthetic Indices Trading Assistant</p>
+</header>
+
+<main>
+
+<div class="panel">
+<h2>Demo Connection</h2>
+<p class="note">
+Connect your Deriv demo account.
+Real accounts are rejected.
+</p>
+
+<label for="token">Demo API token</label>
+<input id="token" type="password"
+placeholder="Enter demo token"
+autocomplete="off">
+
+<button id="connect">Connect Demo</button>
+
+<p id="status">Not connected</p>
+<p id="account"></p>
+<button id="disconnect" hidden>Disconnect</button>
 </div>
 
+<div class="panel">
+<h3>Trading Safety</h3>
+<p class="note">
+Demo testing only.<br>
+Automatic trading: Disabled.<br>
+Real-money trading: Not supported.
+</p>
+</div>
+
+</main>
+
 <script>
-document.getElementById("deriv-connect").onclick = async () => {
-  const token = document.getElementById("deriv-token").value.trim();
-  const status = document.getElementById("deriv-status");
+const APP_ID = "34";
+
+let ws = null;
+let timeout = null;
+
+const status = document.getElementById("status");
+const account = document.getElementById("account");
+const connectBtn = document.getElementById("connect");
+const disconnectBtn = document.getElementById("disconnect");
+const tokenInput = document.getElementById("token");
+
+function cleanup() {
+  clearTimeout(timeout);
+
+  if (ws) {
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
+
+    try { ws.close(); } catch(e) {}
+
+    ws = null;
+  }
+
+  connectBtn.disabled = false;
+  disconnectBtn.hidden = true;
+}
+
+function disconnect() {
+  cleanup();
+  tokenInput.value = "";
+  account.textContent = "";
+  status.textContent = "Disconnected";
+}
+
+disconnectBtn.onclick = disconnect;
+
+connectBtn.onclick = () => {
+  const token = tokenInput.value.trim();
+
   if (!token) {
     status.textContent = "Enter your demo token.";
     return;
   }
+
+  cleanup();
+
   status.textContent = "Connecting...";
-  let ws;
+  account.textContent = "";
+  connectBtn.disabled = true;
+
   try {
-    ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=34zW4CzXeewGNJaa6zLzq;
-    ws.onopen = () => ws.send(JSON.stringify({
-      authorize: token
-    }));
-    ws.onmessage = (event) => {
-      const data = JSON.parse(event.data);
+    ws = new WebSocket(
+      "wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID
+    );
+
+    timeout = setTimeout(() => {
+      status.textContent = "Connection timed out.";
+      cleanup();
+    }, 15000);
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({
+        authorize: token
+      }));
+
+      tokenInput.value = "";
+    };
+
+    ws.onmessage = (message) => {
+      const data = JSON.parse(message.data);
+
       if (data.error) {
-        status.textContent = "Connection failed: " + data.error.message;
-        ws.close();
-      } else if (data.msg_type === "authorize") {
-        status.textContent = "Demo connected successfully!";
-        ws.close();
+        status.textContent =
+          "Authorization failed: " + data.error.message;
+        cleanup();
+        return;
+      }
+
+      if (data.msg_type === "authorize") {
+        const auth = data.authorize;
+
+        if (!auth.is_virtual) {
+          status.textContent =
+            "Rejected: This is not a demo account.";
+          cleanup();
+          return;
+        }
+
+        status.textContent = "Demo connected successfully.";
+        account.textContent =
+          "Demo account: " + auth.loginid;
+
+        disconnectBtn.hidden = false;
+        connectBtn.disabled = false;
+        clearTimeout(timeout);
       }
     };
+
     ws.onerror = () => {
-      status.textContent = "Connection error. Check your App ID and internet.";
+      status.textContent = "Connection error.";
+      cleanup();
     };
+
+    ws.onclose = () => {
+      if (status.textContent === "Connecting...") {
+        status.textContent = "Connection closed.";
+      }
+      connectBtn.disabled = false;
+    };
+
   } catch (e) {
-    status.textContent = "Could not connect.";
-    if (ws) ws.close();
+    status.textContent = "Unable to connect.";
+    cleanup();
   }
 };
-  </script>
-  
+</script>
+
+</body>
+</html>
